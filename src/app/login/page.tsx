@@ -2,10 +2,38 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase";
 
 export default function LoginPage() {
+  const router = useRouter();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    const supabase = createClient();
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) {
+      setError(error.message);
+      setLoading(false);
+      return;
+    }
+
+    router.replace("/");
+    router.refresh();
+  }
 
   return (
     <main style={{
@@ -24,10 +52,7 @@ export default function LoginPage() {
           <p className="muted">Admin Panel Login</p>
         </div>
 
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          alert("Supabase authentication will be connected next.");
-        }}>
+        <form onSubmit={handleLogin}>
           <label>Email Address</label>
           <input
             className="admin-input"
@@ -47,16 +72,31 @@ export default function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            style={{ marginTop: "9px", marginBottom: "24px" }}
+            style={{ marginTop: "9px", marginBottom: "20px" }}
           />
 
-          <button className="purple-button" type="submit" style={{ width: "100%" }}>
-            Sign In →
+          {error && (
+            <p style={{ color: "#f87171", fontSize: "13px" }}>
+              {error}
+            </p>
+          )}
+
+          <button
+            className="purple-button"
+            type="submit"
+            disabled={loading}
+            style={{ width: "100%", opacity: loading ? 0.7 : 1 }}
+          >
+            {loading ? "Signing in..." : "Sign In →"}
           </button>
         </form>
 
-        <p className="muted" style={{ textAlign: "center", fontSize: "12px", marginTop: "25px" }}>
-          Secure Admin Access · 2026
+        <p className="muted" style={{
+          textAlign: "center",
+          fontSize: "12px",
+          marginTop: "25px"
+        }}>
+          Secure Admin Access
         </p>
       </div>
     </main>
