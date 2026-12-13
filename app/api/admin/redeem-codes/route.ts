@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-guard";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/src/lib/admin-guard";
+import { createClient } from "@/src/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 
     if (!code || code.length > 50) {
       return NextResponse.json(
-        { error: "Enter a valid code (maximum 50 characters)" },
+        { error: "Enter a valid code" },
         { status: 400 }
       );
     }
@@ -58,28 +58,15 @@ export async function POST(request: NextRequest) {
 
     if (
       expiresAt !== null &&
-      (typeof expiresAt !== "string" ||
+      (
+        typeof expiresAt !== "string" ||
         !Number.isFinite(Date.parse(expiresAt)) ||
-        Date.parse(expiresAt) <= Date.now())
+        Date.parse(expiresAt) <= Date.now()
+      )
     ) {
       return NextResponse.json(
         { error: "Expiry date must be a valid future date" },
         { status: 400 }
-      );
-    }
-
-    const { data: existing, error: checkError } = await supabase
-      .from("redeem_codes")
-      .select("id")
-      .eq("code", code)
-      .maybeSingle();
-
-    if (checkError) throw checkError;
-
-    if (existing) {
-      return NextResponse.json(
-        { error: "This redeem code already exists" },
-        { status: 409 }
       );
     }
 
@@ -109,7 +96,16 @@ export async function POST(request: NextRequest) {
       )
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === "23505") {
+        return NextResponse.json(
+          { error: "This redeem code already exists" },
+          { status: 409 }
+        );
+      }
+
+      throw error;
+    }
 
     return NextResponse.json({ success: true, code: data });
   } catch (error) {
