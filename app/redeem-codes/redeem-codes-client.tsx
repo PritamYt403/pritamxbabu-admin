@@ -14,6 +14,20 @@ type RedeemCode = {
   created_at: string;
 };
 
+async function parseResponse(response: Response) {
+  const text = await response.text();
+
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    throw new Error(
+      response.status === 404
+        ? "API route not found. Check Vercel deployment."
+        : "Invalid server response. Check deployment logs."
+    );
+  }
+}
+
 export default function RedeemCodesClient() {
   const [codes, setCodes] = useState<RedeemCode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,10 +46,11 @@ export default function RedeemCodesClient() {
       const response = await fetch("/api/admin/redeem-codes", {
         cache: "no-store",
       });
-      const result = await response.json();
+
+      const result = await parseResponse(response);
 
       if (!response.ok) {
-        throw new Error(result.error || "Failed to load redeem codes");
+        throw new Error(result.error || "Failed to load codes");
       }
 
       setCodes(result.codes || []);
@@ -52,6 +67,9 @@ export default function RedeemCodesClient() {
 
   async function createCode(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
+    if (saving) return;
+
     setSaving(true);
     setError("");
     setMessage("");
@@ -69,7 +87,7 @@ export default function RedeemCodesClient() {
         }),
       });
 
-      const result = await response.json();
+      const result = await parseResponse(response);
 
       if (!response.ok) {
         throw new Error(result.error || "Could not create code");
@@ -79,6 +97,7 @@ export default function RedeemCodesClient() {
       setCode("");
       setAmount("");
       setExpiresAt("");
+
       await loadCodes();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
@@ -87,7 +106,7 @@ export default function RedeemCodesClient() {
     }
   }
 
-  async function changeStatus(id: number, status: string) {
+  async function disableCode(id: number) {
     setError("");
     setMessage("");
 
@@ -95,186 +114,344 @@ export default function RedeemCodesClient() {
       const response = await fetch("/api/admin/redeem-codes", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status: "expired" }),
       });
 
-      const result = await response.json();
+      const result = await parseResponse(response);
 
       if (!response.ok) {
-        throw new Error(result.error || "Could not update code");
+        throw new Error(result.error || "Could not disable code");
       }
 
-      setMessage("Code status updated.");
+      setMessage("Code disabled successfully.");
       await loadCodes();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     }
   }
 
-  const activeCount = codes.filter((item) => item.status === "active").length;
-  const usedCount = codes.filter((item) => item.status === "used").length;
+  const total = codes.length;
+  const active = codes.filter((c) => c.status === "active").length;
+  const used = codes.filter((c) => c.status === "used").length;
+
+  const card: React.CSSProperties = {
+    background: "#15131e",
+    border: "1px solid #292436",
+    borderRadius: 14,
+    padding: 20,
+  };
+
+  const input: React.CSSProperties = {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: 13,
+    marginTop: 8,
+    borderRadius: 9,
+    border: "1px solid #393247",
+    background: "#09090f",
+    color: "white",
+    outline: "none",
+  };
+
+  const button: React.CSSProperties = {
+    border: 0,
+    borderRadius: 8,
+    padding: "10px 15px",
+    cursor: "pointer",
+    color: "white",
+    background: "#7c3aed",
+    fontWeight: 700,
+  };
+
+  function statusStyle(status: string): React.CSSProperties {
+    if (status === "active") {
+      return {
+        color: "#4ade80",
+        background: "#14532d44",
+        border: "1px solid #166534",
+      };
+    }
+
+    if (status === "used") {
+      return {
+        color: "#93c5fd",
+        background: "#1e3a8a55",
+        border: "1px solid #1d4ed8",
+      };
+    }
+
+    return {
+      color: "#fca5a5",
+      background: "#7f1d1d44",
+      border: "1px solid #991b1b",
+    };
+  }
 
   return (
-    <main className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Redeem Codes</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Create and manage codes for your users.
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: "28px 16px",
+        background: "#09090f",
+        color: "white",
+      }}
+    >
+      <div style={{ maxWidth: 1150, margin: "0 auto" }}>
+        <a
+          href="/"
+          style={{ color: "#c084fc", textDecoration: "none" }}
+        >
+          ← Back to Dashboard
+        </a>
+
+        <h1 style={{ fontSize: 30, margin: "25px 0 5px" }}>
+          Redeem Codes
+        </h1>
+
+        <p style={{ color: "#999", marginBottom: 25 }}>
+          Create and manage redeem codes for your users.
         </p>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Total Codes</p>
-          <p className="mt-2 text-2xl font-bold">{codes.length}</p>
-        </div>
-
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Active Codes</p>
-          <p className="mt-2 text-2xl font-bold text-green-600">
-            {activeCount}
-          </p>
-        </div>
-
-        <div className="rounded-xl border bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Used Codes</p>
-          <p className="mt-2 text-2xl font-bold text-blue-600">
-            {usedCount}
-          </p>
-        </div>
-      </div>
-
-      <section className="rounded-xl border bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold">Create New Code</h2>
-
-        <form onSubmit={createCode} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium">Redeem Code</label>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="Example: WELCOME100"
-              required
-              maxLength={50}
-              className="w-full rounded-lg border px-3 py-2 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">Amount</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Enter amount"
-              required
-              className="w-full rounded-lg border px-3 py-2 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium">
-              Expiry Date (Optional)
-            </label>
-            <input
-              type="datetime-local"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              className="w-full rounded-lg border px-3 py-2 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {saving ? "Creating..." : "Create Redeem Code"}
-          </button>
-        </form>
-      </section>
-
-      {error && (
-        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {message && (
-        <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
-          {message}
-        </p>
-      )}
-
-      <section className="rounded-xl border bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">All Redeem Codes</h2>
-          <button
-            onClick={loadCodes}
-            className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50"
-          >
-            Refresh
-          </button>
-        </div>
-
-        {loading ? (
-          <p className="py-8 text-center text-gray-500">Loading codes...</p>
-        ) : codes.length === 0 ? (
-          <p className="py-8 text-center text-gray-500">
-            No redeem codes found.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[750px] text-left text-sm">
-              <thead>
-                <tr className="border-b text-gray-500">
-                  <th className="p-3">Code</th>
-                  <th className="p-3">Amount</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Expires</th>
-                  <th className="p-3">Used By</th>
-                  <th className="p-3">Created</th>
-                  <th className="p-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {codes.map((item) => (
-                  <tr key={item.id} className="border-b last:border-0">
-                    <td className="p-3 font-semibold">{item.code}</td>
-                    <td className="p-3">₹{Number(item.amount).toFixed(2)}</td>
-                    <td className="p-3">
-                      <span className="rounded-full bg-gray-100 px-2 py-1 text-xs">
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      {item.expires_at
-                        ? new Date(item.expires_at).toLocaleString()
-                        : "Never"}
-                    </td>
-                    <td className="p-3">{item.used_by || "—"}</td>
-                    <td className="p-3">
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="p-3">
-                      {item.status === "active" && (
-                        <button
-                          onClick={() => changeStatus(item.id, "expired")}
-                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50"
-                        >
-                          Disable
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {error && (
+          <div style={{ ...card, color: "#f87171", marginBottom: 18 }}>
+            {error}
           </div>
         )}
-      </section>
+
+        {message && (
+          <div style={{ ...card, color: "#4ade80", marginBottom: 18 }}>
+            {message}
+          </div>
+        )}
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))",
+            gap: 15,
+            marginBottom: 20,
+          }}
+        >
+          <div style={card}>
+            <p style={{ color: "#aaa" }}>Total Codes</p>
+            <h2 style={{ color: "#c084fc", fontSize: 28 }}>{total}</h2>
+          </div>
+
+          <div style={card}>
+            <p style={{ color: "#aaa" }}>Active Codes</p>
+            <h2 style={{ color: "#4ade80", fontSize: 28 }}>{active}</h2>
+          </div>
+
+          <div style={card}>
+            <p style={{ color: "#aaa" }}>Used Codes</p>
+            <h2 style={{ color: "#60a5fa", fontSize: 28 }}>{used}</h2>
+          </div>
+        </div>
+
+        <section style={{ ...card, marginBottom: 20 }}>
+          <h2 style={{ fontSize: 20, margin: "0 0 6px" }}>
+            ＋ Create New Code
+          </h2>
+
+          <p style={{ color: "#999", fontSize: 13, marginBottom: 20 }}>
+            Create a code and set its points value and expiry.
+          </p>
+
+          <form onSubmit={createCode}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+                gap: 16,
+              }}
+            >
+              <div>
+                <label>Redeem Code</label>
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="Example: WELCOME100"
+                  required
+                  maxLength={50}
+                  style={input}
+                />
+              </div>
+
+              <div>
+                <label>Amount (points)</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="Enter amount"
+                  required
+                  style={input}
+                />
+              </div>
+
+              <div>
+                <label>Expiry Date (Optional)</label>
+                <input
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  style={input}
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              style={{
+                ...button,
+                marginTop: 20,
+                opacity: saving ? 0.6 : 1,
+              }}
+            >
+              {saving ? "Creating..." : "Create Redeem Code"}
+            </button>
+          </form>
+        </section>
+
+        <section style={card}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              marginBottom: 18,
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: 20, margin: 0 }}>
+                All Redeem Codes
+              </h2>
+              <p style={{ color: "#999", fontSize: 13 }}>
+                View and manage all created codes.
+              </p>
+            </div>
+
+            <button
+              onClick={() => void loadCodes()}
+              disabled={loading}
+              style={{ ...button, background: "#292436" }}
+            >
+              {loading ? "Loading..." : "↻ Refresh"}
+            </button>
+          </div>
+
+          {loading ? (
+            <p style={{ color: "#aaa", textAlign: "center", padding: 30 }}>
+              Loading codes...
+            </p>
+          ) : codes.length === 0 ? (
+            <p style={{ color: "#aaa", textAlign: "center", padding: 30 }}>
+              No redeem codes found.
+            </p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table
+                style={{
+                  width: "100%",
+                  minWidth: 850,
+                  borderCollapse: "collapse",
+                  textAlign: "left",
+                }}
+              >
+                <thead>
+                  <tr style={{ color: "#c084fc" }}>
+                    {[
+                      "Code",
+                      "Amount",
+                      "Status",
+                      "Expires",
+                      "Used By",
+                      "Created",
+                      "Action",
+                    ].map((heading) => (
+                      <th
+                        key={heading}
+                        style={{
+                          padding: 13,
+                          borderBottom: "1px solid #393247",
+                        }}
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {codes.map((item) => (
+                    <tr key={item.id}>
+                      <td style={{ padding: 13, fontWeight: 700 }}>
+                        <code>{item.code}</code>
+                      </td>
+
+                      <td style={{ padding: 13, color: "#4ade80" }}>
+                        {Number(item.amount).toLocaleString("en-IN")}
+                      </td>
+
+                      <td style={{ padding: 13 }}>
+                        <span
+                          style={{
+                            ...statusStyle(item.status),
+                            padding: "5px 10px",
+                            borderRadius: 20,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            textTransform: "capitalize",
+                          }}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+
+                      <td style={{ padding: 13, color: "#aaa" }}>
+                        {item.expires_at
+                          ? new Date(item.expires_at).toLocaleString("en-IN")
+                          : "Never"}
+                      </td>
+
+                      <td style={{ padding: 13 }}>
+                        {item.used_by || "—"}
+                      </td>
+
+                      <td style={{ padding: 13, color: "#aaa" }}>
+                        {new Date(item.created_at).toLocaleDateString("en-IN")}
+                      </td>
+
+                      <td style={{ padding: 13 }}>
+                        {item.status === "active" ? (
+                          <button
+                            onClick={() => void disableCode(item.id)}
+                            style={{
+                              ...button,
+                              background: "#3b1720",
+                              color: "#fca5a5",
+                              border: "1px solid #7f1d1d",
+                            }}
+                          >
+                            Disable
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
