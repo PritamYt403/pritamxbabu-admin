@@ -12,7 +12,7 @@ type StoreUser = {
   last_seen: string | null;
 };
 
-type Action = "add" | "deduct" | "set";
+type Action = "add" | "set";
 
 export default function UsersClient() {
   const [users, setUsers] = useState<StoreUser[]>([]);
@@ -70,7 +70,7 @@ export default function UsersClient() {
   async function submitBalance(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!selected) return;
+    if (!selected || saving) return;
 
     setSaving(true);
     setMessage("");
@@ -103,8 +103,8 @@ export default function UsersClient() {
 
       setAmount("");
       setReason("");
-      await loadUsers(search);
 
+      await loadUsers(search);
       setSelected(null);
     } catch (err) {
       setMessage(
@@ -271,6 +271,7 @@ export default function UsersClient() {
                           style={button}
                           onClick={() => {
                             setSelected(u);
+                            setAction("add");
                             setMessage("");
                           }}
                         >
@@ -331,7 +332,6 @@ export default function UsersClient() {
                   }}
                 >
                   <option value="add">Add Balance</option>
-                  <option value="deduct">Deduct Balance</option>
                   <option value="set">Set Balance</option>
                 </select>
 
