@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "../../../..//src/lib/admin-guard";
-import { createClient } from "../../../..//src/lib/supabase-server";
+import { requireAdmin } from "../../../../src/lib/admin-guard";
+import { createClient } from "../../../../src/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
