@@ -1,15 +1,31 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin } from "../../../../src/lib/admin-guard";
-import { createClient } from "../../../../src/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
+
+function getAdminSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error("Supabase server configuration is missing");
+  }
+
+  return createSupabaseClient(url, serviceKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
 
 export async function GET() {
   try {
     await requireAdmin();
 
-    const supabase = await createClient();
+    const supabase = getAdminSupabase();
 
     const { data, error } = await supabase
       .from("redeem_codes")
@@ -33,9 +49,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireAdmin();
+    const { user } = await requireAdmin();
 
-    const supabase = await createClient();
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const code = String(body.code || "").trim().toUpperCase();
@@ -67,18 +83,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Expiry date must be a valid future date" },
         { status: 400 }
-      );
-    }
-
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: "Admin authentication required" },
-        { status: 401 }
       );
     }
 
@@ -122,7 +126,7 @@ export async function PATCH(request: NextRequest) {
   try {
     await requireAdmin();
 
-    const supabase = await createClient();
+    const supabase = getAdminSupabase();
     const body = await request.json();
 
     const id = Number(body.id);
