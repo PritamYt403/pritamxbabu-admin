@@ -62,11 +62,14 @@ export async function POST(request: Request, context: Context) {
 
     const supabase = await createClient();
 
+    // Map admin action to database action
+    const rpcAction = action === "deduct" ? "remove" : action;
+
     const { data, error } = await supabase.rpc(
       "admin_manage_user_balance",
       {
         p_telegram_id: telegram_id,
-        p_action: action,
+        p_action: rpcAction,
         p_amount: amount,
         p_reason: reason
       }
